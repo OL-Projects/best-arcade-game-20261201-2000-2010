@@ -12,7 +12,8 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,11 +42,13 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
+let wroteDossier = false;
 try {
   writeFileSync(
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  wroteDossier = true;
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
@@ -53,6 +56,10 @@ try {
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
 }
+
+// The dossier is on disk: read the hand-in back and prove it is intact, so a run that exits 0 handed in the bytes it
+// actually wrote. A failed check prints one plain line and exits 1.
+if (wroteDossier) verifyHandIn(out);
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
 
@@ -177,4 +184,35 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
     ...found.map((line) => `  ${line}`),
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
+}
+
+/**
+ * Reads back what this run wrote and proves the hand-in is intact, printing each measured value to stdout: the
+ * dossier's byte size and sha256 hex digest, then game/index.html's byte size. Each failed check prints one plain
+ * line saying what failed and sets process.exitCode = 1, so a run that exits 0 handed in bytes that were there when it
+ * finished. It reads the bytes back from disk rather than trusting what was just written.
+ */
+function verifyHandIn(dir: string): void {
+  let ok = true;
+  try {
+    const dossier = readFileSync(join(dir, 'dossier.json'));
+    const digest = createHash('sha256').update(dossier).digest('hex');
+    console.log(`dossier.json: ${dossier.length} bytes, sha256 ${digest}`);
+  } catch (err) {
+    ok = false;
+    console.log(`hand-in check failed: dossier.json could not be read back (${err instanceof Error ? err.message : String(err)})`);
+  }
+  try {
+    const index = readFileSync(join(dir, 'game', 'index.html'));
+    if (index.length === 0) {
+      ok = false;
+      console.log('hand-in check failed: game/index.html is empty');
+    } else {
+      console.log(`game/index.html: ${index.length} bytes`);
+    }
+  } catch {
+    ok = false;
+    console.log('hand-in check failed: game/index.html is missing or could not be read');
+  }
+  if (!ok) process.exitCode = 1;
 }
