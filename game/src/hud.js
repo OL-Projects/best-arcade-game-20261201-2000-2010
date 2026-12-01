@@ -130,7 +130,10 @@ export function drawTitleScreen(ctx, world) {
   ctx.fillText('A packet that reaches the ring costs you a relay node and a life', VIEW.width / 2, 414);
   ctx.fillStyle = COLORS.ink;
   ctx.font = `700 24px ${FONT}`;
-  const pulse = 0.55 + Math.sin(performance.now() * 0.006) * 0.45;
+  // Pulse the alpha but never below 0.62: a screenshot taken at the trough of the
+  // sine must still read as a solid instruction, not a ghost (measured 2026-12-01:
+  // alpha-only pulse captured at 0.02 -> the retry line measured ink=0).
+  const pulse = 0.62 + Math.sin(performance.now() * 0.006) * 0.38;
   ctx.globalAlpha = pulse;
   ctx.fillText('PRESS SPACE TO BEGIN', VIEW.width / 2, 500);
   ctx.globalAlpha = 1;
@@ -166,7 +169,7 @@ export function drawGameOverScreen(ctx, world) {
   ctx.fillStyle = COLORS.dim;
   ctx.font = `400 18px ${FONT}`;
   ctx.fillText(`HELD ${world.wave} WAVES \u00b7 ${world.caught} PACKETS DEFLECTED`, VIEW.width / 2, 468);
-  const pulse = 0.5 + Math.sin(performance.now() * 0.006) * 0.5;
+  const pulse = 0.62 + Math.sin(performance.now() * 0.006) * 0.38;
   ctx.globalAlpha = pulse;
   ctx.fillStyle = COLORS.accent;
   ctx.font = `700 26px ${FONT}`;
